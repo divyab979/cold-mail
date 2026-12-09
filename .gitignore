@@ -1,5 +1,3 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
-
 # dependencies
 /node_modules
 /.pnp
@@ -12,13 +10,17 @@
 
 # testing
 /coverage
+/playwright-report
+/test-results
 
 # next.js
 /.next/
 /out/
+/build
 
 # production
-/build
+*.tsbuildinfo
+next-env.d.ts
 
 # misc
 .DS_Store
@@ -30,12 +32,47 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-.env*
+# env and secrets
+.env
+.env.*
+!.env.example
+
+# local data (local-first — never commit personal data)
+/data/
+/uploads/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# resumes, spreadsheets, exports
+*.pdf
+!public/**/*.pdf
+
+# logs and dumps
+/logs/
+*.log
+/debug/
+
+# IDE / agent artifacts with private content
+.agent/
+.agents/
+.devin/
+**/agent-transcripts/
+**/*.canvas.tsx.bak
+.cursor/
+.cursorrules/
+.cursorignore/
+.cursorignorerules/
+.cursorignorerules/ 
+.claude/
+.clauderules/
+.claudeignore/
+.claudeignorerules/
+.claudeignorerules/ 
 
 # vercel
 .vercel
 
-# typescript
-*.tsbuildinfo
-next-env.d.ts
+# prisma local backups
+/prisma/*.db

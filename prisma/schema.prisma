@@ -1,0 +1,223 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum ApplicationStatus {
+  AWAITING_RESPONSE
+  ACKNOWLEDGED
+  IN_PROGRESS
+  INTERVIEW_REQUESTED
+  OFFER_RECEIVED
+  ACCEPTED
+  REJECTED
+  ACTION_REQUIRED
+  NEEDS_REVIEW
+}
+
+enum EmailDeliveryStatus {
+  NOT_SENT
+  SENT_GMAIL_ACCEPTED
+  BOUNCE_DETECTED
+  REPLY_RECEIVED
+  UNKNOWN
+}
+
+enum BatchStatus {
+  DRAFT
+  READY_FOR_REVIEW
+  APPROVED
+  SENDING
+  COMPLETED
+  CANCELLED
+  PARTIAL_FAILURE
+}
+
+enum OutgoingSendStatus {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+  CANCELLED
+  UNCERTAIN
+  SKIPPED
+}
+
+enum IncomingMessageType {
+  REPLY
+  BOUNCE
+  DELIVERY_NOTIFICATION
+  OTHER
+}
+
+model Contact {
+  id                  String            @id @default(cuid())
+  companyName         String
+  hrEmail             String
+  hrEmailNormalized   String            @unique
+  hrName              String?
+  notes               String?
+  applicationStatus   ApplicationStatus @default(AWAITING_RESPONSE)
+  statusLockedManual  Boolean           @default(false)
+  lastContactedAt     DateTime?
+  lastIncomingAt      DateTime?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  outgoingEmails      OutgoingEmail[]
+  statusHistory       ApplicationStatusHistory[]
+  incomingMessages    IncomingMessage[]
+
+  @@index([companyName])
+  @@index([applicationStatus])
+}
+
+model EmailTemplate {
+  id        String         @id @default(cuid())
+  name      String
+  subject   String
+  body      String
+  isDefault Boolean        @default(false)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  batches   SendingBatch[]
+}
+
+model ResumeFile {
+  id         String   @id @default("current")
+  filename   String
+  storedPath String
+  sizeBytes  Int
+  mimeType   String   @default("application/pdf")
+  uploadedAt DateTime @default(now())
+}
+
+model SendingBatch {
+  id              String      @id @default(cuid())
+  name            String?
+  status          BatchStatus @default(DRAFT)
+  templateId      String?
+  template        EmailTemplate? @relation(fields: [templateId], references: [id])
+  subjectSnapshot String
+  bodySnapshot    String
+  resumeFilename  String?
+  resumePath      String?
+  approvedAt      DateTime?
+  sendStartedAt   DateTime?
+  sendCompletedAt DateTime?
+  sendCap         Int         @default(50)
+  sendDelayMs     Int         @default(2000)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  outgoingEmails  OutgoingEmail[]
+
+  @@index([status])
+}
+
+model OutgoingEmail {
+  id               String              @id @default(cuid())
+  batchId          String
+  batch            SendingBatch        @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  contactId        String
+  contact          Contact             @relation(fields: [contactId], references: [id])
+  subject          String
+  body             String
+  deliveryStatus   EmailDeliveryStatus @default(NOT_SENT)
+  sendStatus       OutgoingSendStatus  @default(PENDING)
+  gmailMessageId   String?             @unique
+  gmailThreadId    String?
+  rfc822MessageId  String?
+  sentAt           DateTime?
+  errorDetails     String?
+  idempotencyKey   String              @unique
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  incomingMessages IncomingMessage[]
+  bounceEvents     BounceEvent[]
+
+  @@index([batchId, sendStatus])
+  @@index([contactId])
+  @@index([gmailThreadId])
+}
+
+model IncomingMessage {
+  id              String              @id @default(cuid())
+  gmailMessageId  String              @unique
+  gmailThreadId   String?
+  fromAddress     String
+  toAddress       String?
+  subject         String?
+  snippet         String?
+  bodyText        String?
+  inReplyTo       String?
+  referencesHeader String?
+  receivedAt      DateTime
+  messageType     IncomingMessageType @default(OTHER)
+  requiresReview  Boolean             @default(false)
+  matchNotes      String?
+  classificationError String?
+  outgoingEmailId String?
+  outgoingEmail   OutgoingEmail?      @relation(fields: [outgoingEmailId], references: [id])
+  contactId       String?
+  contact         Contact?            @relation(fields: [contactId], references: [id])
+  processedAt     DateTime            @default(now())
+  bounceEvents    BounceEvent[]
+  classifications ApplicationStatusHistory[]
+
+  @@index([gmailThreadId])
+  @@index([contactId])
+  @@index([messageType])
+}
+
+model BounceEvent {
+  id                String           @id @default(cuid())
+  incomingMessageId String
+  incomingMessage   IncomingMessage  @relation(fields: [incomingMessageId], references: [id], onDelete: Cascade)
+  outgoingEmailId   String?
+  outgoingEmail     OutgoingEmail?   @relation(fields: [outgoingEmailId], references: [id])
+  detectedAt        DateTime         @default(now())
+  isConfirmed       Boolean          @default(false)
+  notes             String?
+}
+
+model ApplicationStatusHistory {
+  id                String            @id @default(cuid())
+  contactId         String
+  contact           Contact           @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  status            ApplicationStatus
+  previousStatus    ApplicationStatus?
+  incomingMessageId String?
+  incomingMessage   IncomingMessage?  @relation(fields: [incomingMessageId], references: [id])
+  confidence        Float?
+  isManual          Boolean           @default(false)
+  needsReview       Boolean           @default(false)
+  notes             String?
+  classifiedAt      DateTime          @default(now())
+}
+
+model ProcessingCheckpoint {
+  key            String    @id
+  lastValue      String?
+  lastRunAt      DateTime?
+  lastSuccessAt  DateTime?
+  isRunning      Boolean   @default(false)
+  lastError      String?
+}
+
+model OAuthCredentials {
+  id                    String    @id @default("gmail")
+  email                 String?
+  accessTokenEncrypted  String?
+  refreshTokenEncrypted String?
+  expiryDate            DateTime?
+  scopes                String?
+  updatedAt             DateTime  @updatedAt
+}
+
+model AppSetting {
+  key   String @id
+  value String
+}
